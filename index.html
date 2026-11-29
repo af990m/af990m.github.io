@@ -177,16 +177,34 @@ footer{max-width:1240px;margin:0 auto;padding:0 22px 30px;font-size:11.5px;color
 function hideLoading(){var el=document.getElementById('agt-loading');if(el){el.style.opacity='0';setTimeout(function(){el.remove()},300)}}
 function loadMsg(t,p){var m=document.getElementById('agt-msg');if(m)m.textContent=t;if(p>=0){var b=document.getElementById('agt-bar');if(b)b.style.width=p+'%';var c=document.getElementById('agt-pct');if(c)c.textContent=Math.round(p)+'%'}}
 function showLoadError(msg){var el=document.getElementById('agt-loading-inner');if(el){el.innerHTML='<div style="font-size:14px;color:#c0392b;font-weight:600">加载失败</div><div style="font-size:12px;color:#6b7684;margin-top:8px;line-height:1.6">'+msg+'</div><div style="margin-top:14px"><a href="javascript:location.reload()" style="font-size:12.5px;color:#2f6fb5">重新加载</a></div>'}}
-function loadData(onProgress){
-  if(location.protocol==='file:') return new Promise(function(resolve,reject){
-    loadMsg('\u672c\u5730\u6a21\u5f0f\uff0c\u6b63\u5728\u8bfb\u53d6\u6570\u636e\u2026',100);
-    var s=document.createElement('script'); s.src='data.js';
-    s.onload=function(){ if(window.AGT&&window.AGT_META) resolve({meta:window.AGT_META,agt:window.AGT}); else reject(new Error('data.js \u5185\u5bb9\u65e0\u6548')) };
-    s.onerror=function(){ reject(new Error('\u65e0\u6cd5\u52a0\u8f7d data.js')) };
+function loadGzScript(){
+  return new Promise(function(resolve,reject){
+    function finish(){
+      try{
+        var b64=window.__AGT_GZ;
+        if(!b64) return reject(new Error('data.gz.js \u4e2d\u65e0\u6570\u636e'));
+        if(!('DecompressionStream' in window)) return reject(new Error('\u6d4f\u89c8\u5668\u4e0d\u652f\u6301\u89e3\u538b'));
+        var bin=atob(b64), bytes=new Uint8Array(bin.length);
+        for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+        new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+          .then(function(t){resolve(JSON.parse(t))}, reject);
+      }catch(e){reject(e)}
+    }
+    if(window.__AGT_GZ) return finish();
+    var s=document.createElement('script'); s.src='data.gz.js';
+    s.onload=finish;
+    s.onerror=function(){reject(new Error('\u65e0\u6cd5\u52a0\u8f7d data.gz.js'))};
     document.head.appendChild(s);
   });
+}
+function loadData(onProgress){
   function fromJson(){return fetch('data.json').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
-  if(!('DecompressionStream' in window)) return fromJson();
+  function fromGz(){return loadGzScript().catch(function(){return fromJson()})}
+  if(location.protocol==='file:'){
+    loadMsg('\u672c\u5730\u6a21\u5f0f\uff0c\u6b63\u5728\u8bfb\u53d6\u6570\u636e\u2026',100);
+    return fromGz();
+  }
+  if(!('DecompressionStream' in window)) return fromGz();
   return fetch('data.bin').then(function(r){
     if(!r.ok) throw new Error('HTTP '+r.status);
     if(r.headers.get('Content-Encoding')) return r.text().then(function(t){return JSON.parse(t)});
@@ -194,7 +212,7 @@ function loadData(onProgress){
     var counter=new TransformStream({transform:function(ch,ctrl){got+=ch.byteLength;if(total)onProgress(got/total);ctrl.enqueue(ch)}});
     return new Response(r.body.pipeThrough(counter).pipeThrough(new DecompressionStream('gzip'))).text()
       .then(function(t){return JSON.parse(t)});
-  }).catch(function(e){if(window.console)console.warn('gz path failed, falling back to data.json:',e);return fromJson()});
+  }).catch(function(e){if(window.console)console.warn('data.bin unavailable, falling back to data.gz.js:',e);return fromGz()});
 }
 </script>
 
