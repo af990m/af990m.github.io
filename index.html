@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlphaGo 教学 · 本地定式浏览器</title>
+<style>
+:root{
+  --bg:#f4f5f7; --card:#ffffff; --ink:#1c2530; --muted:#6b7684;
+  --line:#dfe4ea; --accent:#2f6fb5; --accent-soft:#e8f1fb;
+  --human:#e0a33c; --human-d:#b87c17; --ag:#2f6fb5;
+  --black:#1b1b1b; --white:#fbfbf8;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+header{position:relative;background:#fff;border-bottom:1px solid var(--line);padding:16px 26px}
+header h1{margin:0;font-size:19px;font-weight:650;letter-spacing:.2px}
+header p{margin:5px 0 0;font-size:12.5px;color:var(--muted)}
+header .tag{display:inline-block;margin-left:10px;padding:2px 8px;border-radius:10px;
+  background:var(--accent-soft);color:var(--accent);font-size:11px;vertical-align:2px}
+.langsw{position:absolute;top:17px;right:26px;font:inherit;font-size:12px;
+  padding:4px 13px;border-radius:14px;border:1px solid var(--line);background:#fff;
+  color:var(--muted);cursor:pointer;line-height:1.6}
+.langsw:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+main{max-width:1240px;margin:0 auto;padding:20px 22px 34px;
+  display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 2px 10px rgba(20,35,60,.045)}
+.board-card{padding:14px}
+#board{display:block;width:100%;height:auto;max-width:660px;margin:0 auto;
+  background:#e9c98f;border-radius:6px;touch-action:manipulation}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+  justify-content:center;margin-top:14px;padding-top:13px;border-top:1px solid var(--line)}
+button{font:inherit;font-size:13px;padding:7px 13px;border-radius:7px;
+  border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover:not(:disabled){background:#255c98;color:#fff}
+.spacer{flex:1}
+label.sw{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);cursor:pointer}
+select{font:inherit;font-size:12.5px;padding:6px 8px;border:1px solid var(--line);
+  border-radius:7px;background:#fff;color:var(--ink)}
+aside{display:flex;flex-direction:column;gap:14px}
+.pad{padding:16px}
+h2{font-size:13px;margin:0 0 12px;font-weight:650;color:var(--ink);
+  letter-spacing:.3px;text-transform:none}
+.wrbig{display:flex;align-items:baseline;gap:9px}
+.wrbig b{font-size:34px;font-weight:650;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.wrbig span{font-size:12px;color:var(--muted)}
+.bar{position:relative;height:9px;border-radius:5px;margin:11px 0 5px;
+  background:linear-gradient(90deg,#5b93cf 0%,#c9d6e3 42%,#e6e9ec 50%,#f0dcc0 58%,#d98a55 100%)}
+.bar .mid{position:absolute;left:50%;top:-4px;width:1px;height:17px;background:#8a94a0}
+.bar .pin{position:absolute;top:-5px;width:3px;height:19px;border-radius:2px;
+  background:#16202c;box-shadow:0 0 0 1.5px #fff}
+.scale{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)}
+.kv{display:flex;justify-content:space-between;font-size:12.5px;padding:5px 0;
+  border-bottom:1px dashed #edf0f3}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--muted)}
+.kv b{font-weight:600;font-variant-numeric:tabular-nums}
+.rec{margin-top:10px;padding:9px 11px;border-radius:8px;background:var(--accent-soft);
+  font-size:12.5px;color:#204e83}
+.rec b{font-size:14px}
+.pathlist{max-height:172px;overflow:auto;font-size:12px;line-height:1.95}
+.pathlist a{display:flex;gap:9px;padding:1px 6px;border-radius:5px;color:var(--ink);
+  text-decoration:none;cursor:pointer;font-variant-numeric:tabular-nums}
+.pathlist a:hover{background:var(--accent-soft)}
+.pathlist a.on{background:#e4edf8;font-weight:600}
+.pathlist i{font-style:normal;color:var(--muted);width:24px;text-align:right}
+.pathlist em{font-style:normal;width:20px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;color:var(--muted);font-size:11px;
+  padding:5px 6px;border-bottom:1px solid var(--line)}
+td{padding:5px 6px;border-bottom:1px solid #f1f3f5}
+tr.candrow{cursor:pointer}
+tr.candrow:hover{background:var(--accent-soft)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.dot.h{background:var(--human)}.dot.a{background:var(--ag)}
+.legend{font-size:11.5px;color:var(--muted);line-height:2}
+.legend .row{display:flex;align-items:center;gap:8px}
+.circ{width:17px;height:17px;border-radius:50%;flex:none;display:inline-flex;
+  align-items:center;justify-content:center;color:#fff;font-size:9px}
+.note{font-size:11.5px;color:var(--muted);line-height:1.75}
+.note b{color:var(--ink)}
+footer{max-width:1240px;margin:0 auto;padding:0 22px 30px;font-size:11.5px;color:var(--muted)}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{flex-direction:column}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span data-i18n="title">AlphaGo 教学 · 定式浏览器</span><span class="tag" data-i18n="tag">本地离线版</span></h1>
+  <p data-i18n="sub">数据来自官方 book.sgf（AlphaGo Master 开局库，{n} 个盘面 / {d} 处引用 / 最深 {m} 手） · 点击棋盘上的圆圈或使用下方按钮探索分支 · 圆圈内为该手之后的黑棋胜率</p>
+  <button class="langsw" id="btnLang" title="Switch language">EN</button>
+</header>
+
+<main>
+  <section class="card board-card">
+    <svg id="board" viewBox="0 0 620 620" aria-label="19 路围棋棋盘"></svg>
+    <div class="controls">
+      <button id="btnHome" data-i18n="home" title="Home">⏮ 开局</button>
+      <button id="btnBack" data-i18n="back" title="←">← 后退</button>
+      <button id="btnFwd" class="primary" data-i18n="fwd" title="→">沿推荐前进 →</button>
+      <span class="spacer"></span>
+      <label class="sw"><input type="checkbox" id="chkNum" checked> <span data-i18n="showNum">显示落子顺序</span></label>
+      <label class="sw"><span data-i18n="overlay">叠加</span>
+        <select id="selOverlay">
+          <option value="value" data-i18n="ovValue">胜率</option>
+          <option value="rank" data-i18n="ovRank">排名</option>
+          <option value="size" data-i18n="ovSize">分支规模</option>
+          <option value="none" data-i18n="ovNone">无</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card pad">
+      <h2 data-i18n="panelPos">当前局面</h2>
+      <div class="wrbig"><b id="wrVal">–</b><span data-i18n="wrUnit">% 黑棋胜率（AlphaGo 评估）</span></div>
+      <div class="bar"><div class="mid"></div><div class="pin" id="wrPin"></div></div>
+      <div class="scale"><span data-i18n="sc0">0 白优</span><span data-i18n="sc50">50 均势</span><span data-i18n="sc100">黑优 100</span></div>
+      <div style="margin-top:12px">
+        <div class="kv"><span data-i18n="kTurn">轮到</span><b id="kvTurn">–</b></div>
+        <div class="kv"><span data-i18n="kMoves">已走手数</span><b id="kvMoves">0</b></div>
+        <div class="kv"><span data-i18n="kKids">本局面可选下法</span><b id="kvKids">–</b></div>
+        <div class="kv"><span data-i18n="kSize">该分支后续盘面</span><b id="kvSize">–</b></div>
+      </div>
+      <div class="rec" id="recBox"><span data-i18n="rec">AlphaGo 推荐：</span><b id="recMove">–</b></div>
+    </div>
+
+    <div class="card pad">
+      <h2 data-i18n="panelPath">落子顺序</h2>
+      <div class="pathlist" id="pathList"></div>
+    </div>
+
+    <div class="card pad">
+      <h2 data-i18n="panelCands">可选下法</h2>
+      <table>
+        <thead><tr><th data-i18n="thMove">着点</th><th data-i18n="thVal">黑胜率</th><th data-i18n="thType">类型</th><th data-i18n="thSize">规模</th></tr></thead>
+        <tbody id="candTable"></tbody>
+      </table>
+    </div>
+
+    <div class="card pad">
+      <h2 data-i18n="panelLegend">图示</h2>
+      <div class="legend">
+        <div class="row"><span class="circ" style="background:var(--ag)">47</span><span data-i18n="lgAG">AlphaGo 的下法（虚线外圈为推荐手）</span></div>
+        <div class="row"><span class="circ" style="background:var(--human)">46</span><span data-i18n="lgHuman">人类棋手的下法</span></div>
+        <div class="row"><span class="circ" style="background:#fff;border:2px solid #d0483a;color:#d0483a">■</span><span data-i18n="lgLast">上一手</span></div>
+        <div class="row"><span style="margin-left:2px" data-i18n="lgVal">46.8 = 该手之后 AlphaGo 对黑棋的胜率判断</span></div>
+      </div>
+      <p class="note" style="margin:10px 0 0" data-i18n="note">
+        当轮到黑棋时数值越接近 100 黑棋越优；轮到白棋时越接近 0 白棋越优，50 为均势。<br>
+        <b>分支规模</b>为该下法之后的子树盘面数，book.sgf 不含官网的出现次数统计，故以此替代。
+      </p>
+    </div>
+  </aside>
+</main>
+
+<footer data-i18n="footer">
+  本地重建：数据源官方 <b>book.sgf</b>（<b>{n}</b> 个盘面 / <b>{d}</b> 处对称引用 / 最深 <b>{m}</b> 手，文件根注释标注 <b>{v}</b> 个变化）。引用节点按官网 main.js 的 deputy 机制惰性展开（含对称逆变换），被引用子树按需借用、不复制。键盘：← 后退 / → 前进 / Home 回到开局。
+</footer>
+
+
+<div id="agt-loading" style="position:fixed;top:0;left:0;right:0;bottom:0;background:#f4f5f7;display:flex;align-items:center;justify-content:center;z-index:9999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;color:#2f6fb5;transition:opacity .3s">
+  <div style="text-align:center;width:300px" id="agt-loading-inner">
+    <div style="width:36px;height:36px;border:3px solid #dfe4ea;border-top-color:#2f6fb5;border-radius:50%;animation:agt-spin .8s linear infinite;margin:0 auto 16px"></div>
+    <div id="agt-msg" style="font-size:14px;font-weight:500">正在加载开局库…</div>
+    <div style="height:5px;background:#e3e7ec;border-radius:3px;margin:12px 0 6px;overflow:hidden"><div id="agt-bar" style="height:100%;width:0%;background:#2f6fb5;transition:width .2s"></div></div>
+    <div id="agt-pct" style="font-size:11px;color:#8892a0">0%</div>
+  </div>
+</div>
+<style>@keyframes agt-spin{to{transform:rotate(360deg)}}</style>
+<script>
+function hideLoading(){var el=document.getElementById('agt-loading');if(el){el.style.opacity='0';setTimeout(function(){el.remove()},300)}}
+function loadMsg(t,p){var m=document.getElementById('agt-msg');if(m)m.textContent=t;if(p>=0){var b=document.getElementById('agt-bar');if(b)b.style.width=p+'%';var c=document.getElementById('agt-pct');if(c)c.textContent=Math.round(p)+'%'}}
+function showLoadError(msg){var el=document.getElementById('agt-loading-inner');if(el){el.innerHTML='<div style="font-size:14px;color:#c0392b;font-weight:600">加载失败</div><div style="font-size:12px;color:#6b7684;margin-top:8px;line-height:1.6">'+msg+'</div><div style="margin-top:14px"><a href="javascript:location.reload()" style="font-size:12.5px;color:#2f6fb5">重新加载</a></div>'}}
+function loadData(onProgress){
+  if(location.protocol==='file:') return new Promise(function(resolve,reject){
+    loadMsg('\u672c\u5730\u6a21\u5f0f\uff0c\u6b63\u5728\u8bfb\u53d6\u6570\u636e\u2026',100);
+    var s=document.createElement('script'); s.src='data.js';
+    s.onload=function(){ if(window.AGT&&window.AGT_META) resolve({meta:window.AGT_META,agt:window.AGT}); else reject(new Error('data.js \u5185\u5bb9\u65e0\u6548')) };
+    s.onerror=function(){ reject(new Error('\u65e0\u6cd5\u52a0\u8f7d data.js')) };
+    document.head.appendChild(s);
+  });
+  function fromJson(){return fetch('data.json').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
+  if(!('DecompressionStream' in window)) return fromJson();
+  return fetch('data.bin').then(function(r){
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    if(r.headers.get('Content-Encoding')) return r.text().then(function(t){return JSON.parse(t)});
+    var total=+r.headers.get('Content-Length')||0, got=0;
+    var counter=new TransformStream({transform:function(ch,ctrl){got+=ch.byteLength;if(total)onProgress(got/total);ctrl.enqueue(ch)}});
+    return new Response(r.body.pipeThrough(counter).pipeThrough(new DecompressionStream('gzip'))).text()
+      .then(function(t){return JSON.parse(t)});
+  }).catch(function(e){if(window.console)console.warn('gz path failed, falling back to data.json:',e);return fromJson()});
+}
+</script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  loadData(function(ratio){loadMsg("\u6b63\u5728\u4e0b\u8f7d\u5f00\u5c40\u5e93\u2026", ratio*100)})
+  .then(function(d){
+    loadMsg("\u6b63\u5728\u89e3\u6790\u6570\u636e\u2026", 100);
+    window.AGT_META=d.meta; window.AGT=d.agt;
+    try{
+
+(function(){
+"use strict";
+var LETTERS="ABCDEFGHJKLMNOPQRST";
+var SVGNS="http://www.w3.org/2000/svg";
+var ORIGIN=40, STEP=30, R=13.6, CR=12.2;
+var root=window.AGT;
+var INIT={node:root,tf:[],moves:[]};
+var stack=[INIT];
+var showNum=true, overlay="value";
+var svg=document.getElementById("board");
+
+// ---- 中英文案 ----
+var I18N={
+zh:{
+  docTitle:"AlphaGo 教学 · 本地定式浏览器",
+  title:"AlphaGo 教学 · 定式浏览器", tag:"本地离线版",
+  sub:"数据来自官方 book.sgf（AlphaGo Master 开局库，{n} 个盘面 / {d} 处引用 / 最深 {m} 手） · 点击棋盘上的圆圈或使用下方按钮探索分支 · 圆圈内为该手之后的黑棋胜率",
+  ariaBoard:"19 路围棋棋盘",
+  home:"⏮ 开局", back:"← 后退", fwd:"沿推荐前进 →",
+  showNum:"显示落子顺序", overlay:"叠加",
+  ovValue:"胜率", ovRank:"排名", ovSize:"分支规模", ovNone:"无",
+  panelPos:"当前局面", wrUnit:"% 黑棋胜率（AlphaGo 评估）",
+  sc0:"0 白优", sc50:"50 均势", sc100:"黑优 100",
+  kTurn:"轮到", kMoves:"已走手数", kKids:"本局面可选下法", kSize:"该分支后续盘面",
+  rec:"AlphaGo 推荐：",
+  panelPath:"落子顺序", panelCands:"可选下法",
+  thMove:"着点", thVal:"黑胜率", thType:"类型", thSize:"规模",
+  panelLegend:"图示",
+  lgAG:"AlphaGo 的下法（虚线外圈为推荐手）",
+  lgHuman:"人类棋手的下法", lgLast:"上一手",
+  lgVal:"46.8 = 该手之后 AlphaGo 对黑棋的胜率判断",
+  note:"当轮到黑棋时数值越接近 100 黑棋越优；轮到白棋时越接近 0 白棋越优，50 为均势。<br><b>分支规模</b>为该下法之后的子树盘面数，book.sgf 不含官网的出现次数统计，故以此替代。",
+  empty:"空盘", black:"黑", white:"白",
+  ag:"AlphaGo", human:"人类",
+  tipVal:"黑胜率", tipAG:"AlphaGo 下法", tipHuman:"人类下法",
+  noKids:"此分支已到末端，请后退换一路变化",
+  footer:"本地重建：数据源官方 <b>book.sgf</b>（<b>{n}</b> 个盘面 / <b>{d}</b> 处对称引用 / 最深 <b>{m}</b> 手，文件根注释标注 <b>{v}</b> 个变化）。引用节点按官网 main.js 的 deputy 机制惰性展开（含对称逆变换），被引用子树按需借用、不复制。键盘：← 后退 / → 前进 / Home 回到开局。"
+},
+en:{
+  docTitle:"AlphaGo Teach · Local Joseki Explorer",
+  title:"AlphaGo Teach · Joseki Explorer", tag:"Offline",
+  sub:"Data from the official book.sgf (AlphaGo Master opening book, {n} positions / {d} references / depth {m}) · Click a circle on the board or use the buttons below to explore · The number in a circle is Black's win rate after that move",
+  ariaBoard:"19 by 19 Go board",
+  home:"⏮ Start", back:"← Back", fwd:"Best move →",
+  showNum:"Move numbers", overlay:"Overlay",
+  ovValue:"Win rate", ovRank:"Rank", ovSize:"Subtree", ovNone:"None",
+  panelPos:"Current position", wrUnit:"% Black win rate (AlphaGo estimate)",
+  sc0:"0 White better", sc50:"50 Even", sc100:"Black better 100",
+  kTurn:"To play", kMoves:"Moves played", kKids:"Moves available", kSize:"Positions ahead",
+  rec:"AlphaGo recommends: ",
+  panelPath:"Move sequence", panelCands:"Candidate moves",
+  thMove:"Move", thVal:"Black WR", thType:"Type", thSize:"Size",
+  panelLegend:"Legend",
+  lgAG:"AlphaGo moves (dashed ring = recommended)",
+  lgHuman:"Human moves", lgLast:"Last move",
+  lgVal:"46.8 = AlphaGo's Black win rate after that move",
+  note:"Closer to 100 favours Black when Black is to play; closer to 0 favours White when White is to play; 50 is even.<br><b>Subtree</b> is the number of positions below that move. book.sgf has no occurrence counts, so this is used instead.",
+  empty:"Empty", black:"B", white:"W",
+  ag:"AlphaGo", human:"Human",
+  tipVal:"Black WR", tipAG:"AlphaGo move", tipHuman:"Human move",
+  noKids:"End of this branch — go back and try another variation",
+  footer:"Rebuilt locally from the official <b>book.sgf</b> (<b>{n}</b> positions / <b>{d}</b> symmetric references / depth <b>{m}</b>; the root comment declares <b>{v}</b> variations). Reference nodes are expanded lazily with the deputy mechanism from the official main.js (including inverse symmetry); referenced subtrees are borrowed, not copied. Keys: ← back / → forward / Home to start."
+}
+};
+
+var META=window.AGT_META||{n:0,d:0,m:0,v:0};
+function fmtNum(x){return String(x).replace(/\B(?=(\d{3})+(?!\d))/g,",")}
+var VARS={n:fmtNum(META.n), d:fmtNum(META.d), m:String(META.m), v:fmtNum(META.v)};
+function subst(s){return String(s).replace(/\{([ndmv])\}/g,function(_,k){return VARS[k]})}
+var LANG="zh";
+try{var _sl=localStorage.getItem("agt_lang");if(_sl==="en"||_sl==="zh")LANG=_sl}catch(e){}
+var _lm=/[?&]lang=(en|zh)/.exec(location.search);
+if(_lm) LANG=_lm[1];
+function t(k){
+  var d=I18N[LANG]||{};
+  if(d[k]!==undefined) return d[k];
+  return (I18N.zh[k]!==undefined)?I18N.zh[k]:"";
+}
+function applyLang(){
+  document.documentElement.lang=(LANG==="zh")?"zh-CN":"en";
+  document.title=t("docTitle");
+  var ns=document.querySelectorAll("[data-i18n]");
+  for(var i=0;i<ns.length;i++){
+    var k=ns[i].getAttribute("data-i18n");
+    ns[i].innerHTML=subst(t(k));
+  }
+  svg.setAttribute("aria-label",t("ariaBoard"));
+  var lb=document.getElementById("btnLang");
+  if(lb) lb.textContent=(LANG==="zh")?"EN":"中文";
+  render();
+}
+
+// 官方 main.js 的 8 种对称矩阵 / 逆变换序列，逐行照抄，用于 deputy 引用展开
+var TM=[[-1,0,18,0,-1,18],[-1,0,18,0,1,0],[1,0,0,0,-1,18],[1,0,0,0,1,0],
+        [0,-1,18,-1,0,18],[0,-1,18,1,0,0],[0,1,0,-1,0,18],[0,1,0,1,0,0]];
+function invSeq(t){
+  return ({"-1":[-1],0:[0],1:[1],2:[2],3:[3],4:[2,6],5:[6],6:[5],7:[7]})[String(t)]||[-1];
+}
+function applyT(mv,k){
+  if(k<0||k===3||mv<0) return mv;
+  var t=TM[k], x=Math.floor(mv/19), y=mv%19;
+  var py=18-y, pxx=x;
+  var ny=t[0]*py+t[1]*pxx+t[2], nx=t[3]*py+t[4]*pxx+t[5];
+  return nx*19+(18-ny);
+}
+function applyTs(mv,ts){for(var i=0;i<ts.length;i++) mv=applyT(mv,ts[i]);return mv}
+function st(){return stack[stack.length-1]}
+function screen(mv){return applyTs(mv,st().tf)}
+function findByPath(p){
+  var n=root;
+  for(var i=0;i<p.length;i++){
+    var f=null,ks=kids(n);
+    for(var j=0;j<ks.length;j++) if(ks[j][0]===p[i]){f=ks[j];break}
+    if(!f) return null;
+    n=f;
+  }
+  return n;
+}
+// 叶子带 dep/tf 时，跳到被引用的标准路径节点，并累积视图变换（惰性，不复制子树）
+function expandDeputy(node,tf){
+  var guard=0;
+  while(node[5]!==-1&&guard++<8){
+    var d=findByPath(node[5]);
+    if(!d) break;
+    tf=invSeq(node[6]).concat(tf);
+    node=d;
+  }
+  return {node:node,tf:tf};
+}
+
+function px(x){return ORIGIN+x*STEP}
+function py(y){return ORIGIN+y*STEP}
+function xy(m){return [Math.floor(m/19), m%19]}
+function gtp(m){var p=xy(m);return LETTERS[p[0]]+(19-p[1])}
+function val(n){return n[1]/100}
+function kids(n){return n[4]}
+function size(n){return n[3]}
+function hints(n){
+  var h=n[2];
+  if(h===undefined||h===null||h<0) return [];
+  return Array.isArray(h)?h:[h];
+}
+function el(tag,attrs){
+  var e=document.createElementNS(SVGNS,tag);
+  for(var k in attrs) e.setAttribute(k,attrs[k]);
+  return e;
+}
+function cur(){return st().node}
+function turn(){return st().moves.length%2===0?t("black"):t("white")}
+function better(a,b){
+  return st().moves.length%2===0 ? val(b)-val(a) : val(a)-val(b);
+}
+function ranked(n){
+  var ks=kids(n).slice();
+  ks.sort(function(a,b){return better(a,b)});
+  return ks;
+}
+
+function drawFrame(){
+  svg.innerHTML="";
+  var defs=el("defs",{});
+  var g1=el("linearGradient",{id:"wood",x1:"0",y1:"0",x2:"1",y2:"1"});
+  g1.appendChild(el("stop",{offset:"0%","stop-color":"#efd5a4"}));
+  g1.appendChild(el("stop",{offset:"100%","stop-color":"#e0bb7e"}));
+  defs.appendChild(g1);
+  var sh=el("filter",{id:"ss",x:"-30%",y:"-30%",width:"160%",height:"160%"});
+  sh.appendChild(el("feDropShadow",{dx:"0",dy:"1.4",stdDeviation:"1.4","flood-opacity":"0.35"}));
+  defs.appendChild(sh);
+  svg.appendChild(defs);
+  svg.appendChild(el("rect",{x:0,y:0,width:620,height:620,fill:"url(#wood)"}));
+  var g=el("g",{}); svg.appendChild(g);
+  for(var i=0;i<19;i++){
+    g.appendChild(el("line",{x1:px(i),y1:py(0),x2:px(i),y2:py(18),stroke:"#6b5433","stroke-width":1}));
+    g.appendChild(el("line",{x1:px(0),y1:py(i),x2:px(18),y2:py(i),stroke:"#6b5433","stroke-width":1}));
+  }
+  [3,9,15].forEach(function(a){[3,9,15].forEach(function(b){
+    g.appendChild(el("circle",{cx:px(a),cy:py(b),r:2.7,fill:"#6b5433"}));
+  })});
+  var lab=el("g",{}); svg.appendChild(lab);
+  for(var j=0;j<19;j++){
+    var t1=el("text",{x:px(j),y:26,"text-anchor":"middle","font-size":11,fill:"#6b5433"});
+    t1.textContent=LETTERS[j]; lab.appendChild(t1);
+    var t2=el("text",{x:px(j),y:600,"text-anchor":"middle","font-size":11,fill:"#6b5433"});
+    t2.textContent=LETTERS[j]; lab.appendChild(t2);
+    var t3=el("text",{x:22,y:py(j)+4,"text-anchor":"middle","font-size":11,fill:"#6b5433"});
+    t3.textContent=(19-j); lab.appendChild(t3);
+    var t4=el("text",{x:598,y:py(j)+4,"text-anchor":"middle","font-size":11,fill:"#6b5433"});
+    t4.textContent=(19-j); lab.appendChild(t4);
+  }
+  svg.appendChild(el("g",{id:"stones"}));
+  svg.appendChild(el("g",{id:"lastmark"}));
+  svg.appendChild(el("g",{id:"cands"}));
+}
+
+function drawStones(){
+  var gs=document.getElementById("stones"), gl=document.getElementById("lastmark");
+  gs.innerHTML=""; gl.innerHTML="";
+  var mv=st().moves;
+  for(var i=0;i<mv.length;i++){
+    var p=xy(mv[i]), c=px(p[0]), d=py(p[1]);
+    var black=(i%2===0);
+    var s=el("circle",{cx:c,cy:d,r:R,fill:black?"#171717":"#fcfcf8",
+      stroke:black?"#000":"#b9b6ae","stroke-width":.8,filter:"url(#ss)"});
+    gs.appendChild(s);
+    if(showNum){
+      var t=el("text",{x:c,y:d+4,"text-anchor":"middle","font-size":11.5,
+        "font-weight":600,fill:black?"#fff":"#222","pointer-events":"none"});
+      t.textContent=i+1; gs.appendChild(t);
+    }
+  }
+  if(mv.length){
+    var q=xy(mv[mv.length-1]);
+    gl.appendChild(el("rect",{x:px(q[0])-R-3.5,y:py(q[1])-R-3.5,
+      width:(R+3.5)*2,height:(R+3.5)*2,rx:3,fill:"none",
+      stroke:"#d0483a","stroke-width":2,"pointer-events":"none"}));
+  }
+}
+
+function overlayText(k,i,rank){
+  if(overlay==="none") return "";
+  if(overlay==="rank") return String(rank+1);
+  if(overlay==="size"){
+    var s=size(k);
+    return s>=1000?(Math.round(s/1000)+"k"):String(s);
+  }
+  var v=val(k);
+  return (Math.round(v*10)/10).toFixed(1);
+}
+
+function drawCands(){
+  var gc=document.getElementById("cands"); gc.innerHTML="";
+  var n=cur(), ks=kids(n), sorted=ranked(n);
+  var hs=hints(n).map(function(h){return screen(h)});
+  ks.forEach(function(k,i){
+    var sm=screen(k[0]);
+    var p=xy(sm), c=px(p[0]), d=py(p[1]);
+    var isAG=hs.indexOf(sm)>=0;
+    var rank=sorted.indexOf(k);
+    var g=el("g",{style:"cursor:pointer"});
+    g.appendChild(el("circle",{cx:c,cy:d,r:CR+2,fill:"rgba(0,0,0,.12)"}));
+    if(isAG){
+      g.appendChild(el("circle",{cx:c,cy:d,r:CR+3.5,fill:"none",
+        stroke:"#2f6fb5","stroke-width":2,"stroke-dasharray":"4 3"}));
+    }
+    g.appendChild(el("circle",{cx:c,cy:d,r:CR,
+      fill:isAG?"#2f6fb5":"#e0a33c",stroke:"#fff","stroke-width":1.6}));
+    var tx=el("text",{x:c,y:d+3.3,"text-anchor":"middle","font-size":9.5,
+      "font-weight":700,fill:"#fff","pointer-events":"none"});
+    tx.textContent=overlayText(k,0,rank); g.appendChild(tx);
+    var title=el("title",{});
+    title.textContent=gtp(sm)+" · "+t("tipVal")+" "+val(k).toFixed(2)+"% · "+
+      (isAG?t("tipAG"):t("tipHuman"));
+    g.appendChild(title);
+    (function(idx){g.addEventListener("click",function(){playIndex(idx)})})(i);
+    gc.appendChild(g);
+  });
+}
+
+function drawSide(){
+  var s=st(), n=s.node, ks=kids(n), v=val(n);
+  var hs=hints(n).map(function(h){return screen(h)});
+  document.getElementById("wrVal").textContent=v.toFixed(2);
+  document.getElementById("wrPin").style.left=Math.max(0,Math.min(100,v))+"%";
+  document.getElementById("kvTurn").textContent=turn();
+  document.getElementById("kvMoves").textContent=s.moves.length;
+  document.getElementById("kvKids").textContent=ks.length;
+  document.getElementById("kvSize").textContent=size(n).toLocaleString();
+  var recs=hs.map(gtp);
+  document.getElementById("recMove").textContent=recs.length?recs.join(" / "):"—";
+  document.getElementById("recBox").style.display=recs.length?"block":"none";
+
+  var pl=document.getElementById("pathList");
+  pl.innerHTML="";
+  for(var i=0;i<=s.moves.length;i++){
+    var a=document.createElement("a");
+    a.className=(i===s.moves.length)?"on":"";
+    var label=i===0?t("empty"):gtp(s.moves[i-1]);
+    var col=i===0?"·":(i%2===1?t("black"):t("white"));
+    a.innerHTML="<i>"+i+"</i><em>"+col+"</em><span>"+label+"</span>";
+    (function(idx){a.addEventListener("click",function(){
+      stack=stack.slice(0,idx+1); render();
+    })})(i);
+    pl.appendChild(a);
+  }
+  pl.scrollTop=pl.scrollHeight;
+
+  var tb=document.getElementById("candTable"); tb.innerHTML="";
+  ranked(n).forEach(function(k){
+    var sm=screen(k[0]);
+    var isAG=hs.indexOf(sm)>=0;
+    var tr=document.createElement("tr"); tr.className="candrow";
+    tr.innerHTML="<td><b>"+gtp(sm)+"</b></td><td>"+val(k).toFixed(2)+"%</td>"+
+      "<td><span class='dot "+(isAG?"a":"h")+"'></span>"+(isAG?t("ag"):t("human"))+"</td>"+
+      "<td>"+size(k).toLocaleString()+"</td>";
+    (function(idx){tr.addEventListener("click",function(){playIndex(idx)})})(ks.indexOf(k));
+    tb.appendChild(tr);
+  });
+  if(!ks.length){
+    var tr2=document.createElement("tr");
+    tr2.innerHTML="<td colspan='4' style='color:#6b7684'>"+t("noKids")+"</td>";
+    tb.appendChild(tr2);
+  }
+  document.getElementById("btnBack").disabled=(stack.length<=1);
+  document.getElementById("btnHome").disabled=(stack.length<=1);
+  document.getElementById("btnFwd").disabled=(ks.length===0);
+}
+
+function render(){drawStones();drawCands();drawSide()}
+function playIndex(i){
+  var s=st(), ks=kids(s.node);
+  if(i<0||i>=ks.length) return;
+  var kid=ks[i], mv=screen(kid[0]);
+  var e=expandDeputy(kid,s.tf.slice());
+  stack.push({node:e.node,tf:e.tf,moves:s.moves.concat([mv])});
+  render();
+}
+function back(){if(stack.length>1){stack.pop();render()}}
+function home(){stack=[INIT];render()}
+function forward(){
+  var ks=kids(cur());
+  if(!ks.length) return;
+  var hs=hints(cur()).map(function(h){return screen(h)});
+  var pick=-1;
+  for(var i=0;i<hs.length;i++){
+    for(var j=0;j<ks.length;j++) if(screen(ks[j][0])===hs[i]){pick=j;break}
+    if(pick>=0) break;
+  }
+  if(pick<0) pick=ks.indexOf(ranked(cur())[0]);
+  playIndex(pick);
+}
+
+document.getElementById("btnHome").addEventListener("click",home);
+document.getElementById("btnBack").addEventListener("click",back);
+document.getElementById("btnFwd").addEventListener("click",forward);
+document.getElementById("chkNum").addEventListener("change",function(e){showNum=e.target.checked;render()});
+document.getElementById("selOverlay").addEventListener("change",function(e){overlay=e.target.value;drawCands()});
+document.getElementById("btnLang").addEventListener("click",function(){
+  LANG=(LANG==="zh")?"en":"zh";
+  try{localStorage.setItem("agt_lang",LANG)}catch(e){}
+  applyLang();
+});
+
+document.addEventListener("keydown",function(e){
+  if(e.key==="ArrowLeft"){e.preventDefault();back()}
+  else if(e.key==="ArrowRight"){e.preventDefault();forward()}
+  else if(e.key==="Home"){e.preventDefault();home()}
+});
+
+drawFrame();
+// ?p=Q16,D4,R4 可直接复现一条变化，便于分享与校验（按屏幕坐标匹配）
+var m=/[?&]p=([^&]+)/.exec(location.search);
+if(m){
+  m[1].split(",").forEach(function(g){
+    var t=g.trim().toUpperCase(); if(!t) return;
+    var x=LETTERS.indexOf(t[0]), num=parseInt(t.slice(1),10);
+    if(x<0||!(num>=1&&num<=19)) return;
+    var want=x*19+(19-num);
+    var ks=kids(cur());
+    for(var i=0;i<ks.length;i++) if(screen(ks[i][0])===want){playIndex(i);break}
+  });
+}
+applyLang();
+    hideLoading();
+  })();
+
+    }catch(err){
+      showLoadError("页面初始化出错："+(err&&err.message?err.message:err));
+      if(window.console)console.error(err);
+    }
+  }).catch(function(e){ showLoadError("数据加载失败："+(e&&e.message?e.message:e)); });
+});
+</script>
+
+</body>
+</html>
