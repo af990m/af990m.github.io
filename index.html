@@ -192,7 +192,7 @@ function loadGzScript(){
       }catch(e){reject(e)}
     }
     if(window.__AGT_GZ) return finish();
-    var s=document.createElement('script'); s.src='data.gz.js?v='+DATA_VER;
+    var s=document.createElement('script'); s.src='fallback/data.gz.js?v='+DATA_VER;
     s.onload=finish;
     s.onerror=function(){reject(new Error('\u65e0\u6cd5\u52a0\u8f7d data.gz.js'))};
     document.head.appendChild(s);
@@ -200,7 +200,7 @@ function loadGzScript(){
 }
 var DATA_VER='c85dbc6df4dc';
 function loadBin(onProgress){
-  var url='data.bin?v='+DATA_VER;
+  var url='fallback/data.bin?v='+DATA_VER;
   function net(){return fetch(url)}
   if(!window.caches) return net();
   var c0=null;
@@ -341,7 +341,14 @@ function agtBoot(onFirst,onErr){
     AGT_VER=man.ver||'';
     HY.totalParts=man.count; HY.partsLoaded=0;
     HY.allPromise=new Promise(function(res){ HY.allResolve=res; });
-    return loadPart(0).then(function(part0){
+    if(man.head){                       // 两包结构：首屏头部内嵌在 manifest 里
+      return gunzipB64(man.head).then(function(txt){
+        var headRecs=JSON.parse(txt);
+        hyInit(headRecs); HY.partsLoaded=0;
+        onFirst({meta:man.meta, root:HY.root, manifest:man});
+      });
+    }
+    return loadPart(0).then(function(part0){   // 兼容旧的“part0 独立成文件”结构
       hyInit(part0); HY.partsLoaded=1;
       onFirst({meta:man.meta, root:HY.root, manifest:man});
     });
