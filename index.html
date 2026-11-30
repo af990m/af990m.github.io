@@ -177,6 +177,7 @@ footer{max-width:1240px;margin:0 auto;padding:0 22px 30px;font-size:11.5px;color
 function hideLoading(){var el=document.getElementById('agt-loading');if(el){el.style.opacity='0';setTimeout(function(){el.remove()},300)}}
 function loadMsg(t,p){var m=document.getElementById('agt-msg');if(m)m.textContent=t;if(p>=0){var b=document.getElementById('agt-bar');if(b)b.style.width=p+'%';var c=document.getElementById('agt-pct');if(c)c.textContent=Math.round(p)+'%'}}
 function showLoadError(msg){var el=document.getElementById('agt-loading-inner');if(el){el.innerHTML='<div style="font-size:14px;color:#c0392b;font-weight:600">加载失败</div><div style="font-size:12px;color:#6b7684;margin-top:8px;line-height:1.6">'+msg+'</div><div style="margin-top:14px"><a href="javascript:location.reload()" style="font-size:12.5px;color:#2f6fb5">重新加载</a></div>'}}
+/* ================= 旧版整包加载（作为回退，保留） ================= */
 function loadGzScript(){
   return new Promise(function(resolve,reject){
     function finish(){
@@ -227,14 +228,135 @@ function loadData(onProgress){
       .then(function(t){return JSON.parse(t)});
   }).catch(function(e){if(window.console)console.warn('data.bin unavailable, falling back to data.gz.js:',e);return fromGz()});
 }
+
+/* ================= 新版分段加载（秒开） =================
+   数据按 BFS 记录 [childCount,move,value,hints,size,dep,tf] 切成多个 part：
+   - part0 仅含深度<=3 的节点（约 4KB），加载后立即绘制首屏 → 秒开
+   - 其余 part 在首屏后于后台顺序补齐，边到边增量“长”进同一棵树（原地挂载）
+   - 访问尚未补齐的分支时自动等待后台加载完成再重绘
+   - http 用 fetch 取二进制的 .bin（原始 gzip，省流量）；file:// 用 <script> 取 .js(base64)
+*/
+var AGT_VER='';
+var HY={queue:[],head:0,partsLoaded:0,totalParts:0,root:null,allPromise:null,allResolve:null,binOk:true};
+
+function hyFront(){ while(HY.head<HY.queue.length && HY.queue[HY.head][1]===0) HY.head++; return HY.head<HY.queue.length?HY.queue[HY.head]:null; }
+function hyAppend(recs){
+  for(var k=0;k<recs.length;k++){
+    var rec=recs[k], f=hyFront();
+    if(!f) break;
+    var child=[rec[1],rec[2],rec[3],rec[4],[],rec[5],rec[6]];
+    f[0][4].push(child); f[1]--;
+    if(rec[0]>0) HY.queue.push([child,rec[0]]);
+  }
+}
+function hyInit(part0){
+  var r0=part0[0];
+  HY.root=[r0[1],r0[2],r0[3],r0[4],[],r0[5],r0[6]];
+  HY.queue=[[HY.root,r0[0]]]; HY.head=0;
+  hyAppend(part0.slice(1));
+}
+
+function gunzipToText(buf){ return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
+function gunzipB64(b64){ var bin=atob(b64), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return gunzipToText(u); }
+
+/* GitHub Pages 等静态托管常无法提供 .bin（二进制 404 / LFS 不托管），此时直接用 .js(base64) 兜底 */
+var IS_GHPAGES = /(^|\.)github\.io$/i.test((location && location.hostname) || '');
+var CAN_FETCH = (location.protocol!=='file:') && !IS_GHPAGES && !!window.fetch && ('DecompressionStream' in window);
+function ensureScriptPart(i){
+  if(window.__AGT_PART && window.__AGT_PART[i]) return Promise.resolve();
+  return new Promise(function(res,rej){
+    var s=document.createElement('script');
+    s.src='data.part'+i+'.js?v='+AGT_VER;
+    s.onload=function(){ (window.__AGT_PART && window.__AGT_PART[i]) ? res() : rej(new Error('data.part'+i+'.js \u4e3a\u7a7a')); };
+    s.onerror=function(){ rej(new Error('\u65e0\u6cd5\u52a0\u8f7d data.part'+i+'.js')); };
+    document.head.appendChild(s);
+  });
+}
+function loadPartJs(i){ return ensureScriptPart(i).then(function(){ return gunzipB64(window.__AGT_PART[i]).then(function(t){ return JSON.parse(t); }); }); }
+function loadPart(i){
+  if(CAN_FETCH && HY.binOk){
+    var url='data.part'+i+'.bin?v='+AGT_VER;
+    return fetch(url).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.arrayBuffer(); })
+      .then(gunzipToText).then(function(t){ return JSON.parse(t); })
+      .catch(function(e){ HY.binOk=false; if(window.console) console.warn('part .bin \u4e0d\u53ef\u7528\uff0c\u540e\u7eed\u6539\u7528 .js \u5907\u7528\uff1a',e); return loadPartJs(i); });
+  }
+  return loadPartJs(i);
+}
+function loadManifest(){
+  if(window.__AGT_MANIFEST) return Promise.resolve(window.__AGT_MANIFEST);
+  return new Promise(function(res,rej){
+    var s=document.createElement('script'); s.src='data.manifest.js?v='+Date.now();
+    s.onload=function(){ window.__AGT_MANIFEST ? res(window.__AGT_MANIFEST) : rej(new Error('manifest \u4e3a\u7a7a')); };
+    s.onerror=function(){ rej(new Error('\u65e0\u6cd5\u52a0\u8f7d data.manifest.js')); };
+    document.head.appendChild(s);
+  });
+}
+
+/* 后台进度小胶囊 */
+function agtProg(text){ var el=document.getElementById('agt-prog');
+  if(!el){ el=document.createElement('div'); el.id='agt-prog';
+    el.style.cssText='position:fixed;right:14px;bottom:14px;z-index:9998;background:rgba(47,111,181,.93);color:#fff;font-size:12px;padding:7px 12px;border-radius:14px;box-shadow:0 2px 8px rgba(30,50,80,.25);transition:opacity .3s;font-family:inherit';
+    document.body.appendChild(el); }
+  el.style.opacity='1'; el.textContent=text; return el; }
+function agtProgDone(){ var el=document.getElementById('agt-prog'); if(el){ el.style.opacity='0'; setTimeout(function(){ if(el.parentNode) el.remove(); },350); } }
+
+function agtLoadRest(man){
+  HY.totalParts=man.count;
+  if(HY.partsLoaded>=HY.totalParts){ if(HY.allResolve) HY.allResolve(); return; }
+  agtProg('\u8f7d\u5165\u4e2d '+Math.round(HY.partsLoaded/HY.totalParts*100)+'%');
+  var i=HY.partsLoaded;
+  (function next(){
+    if(i>=HY.totalParts){ agtProgDone(); if(HY.allResolve) HY.allResolve(); return; }
+    loadPart(i).then(function(part){
+      hyAppend(part); HY.partsLoaded=i+1; i++;
+      agtProg('\u8f7d\u5165\u4e2d '+Math.round(HY.partsLoaded/HY.totalParts*100)+'%');
+      if(window.AGT_APP && window.AGT_APP.rerender) window.AGT_APP.rerender();
+      setTimeout(next,0);
+    }).catch(function(e){
+      if(window.console) console.warn('\u5206\u6bb5\u52a0\u8f7d\u5931\u8d25 @part'+i+':',e);
+      agtProg('\u90e8\u5206\u6570\u636e\u52a0\u8f7d\u5931\u8d25');
+      setTimeout(function(){ agtProgDone(); if(HY.allResolve) HY.allResolve(); },1200);
+    });
+  })();
+}
+
+window.AGT_HYDRO={
+  allLoaded:function(){ return HY.partsLoaded>=HY.totalParts; },
+  loadAll:function(){
+    if(HY.partsLoaded>=HY.totalParts) return Promise.resolve();
+    if(!HY.allPromise){ HY.allPromise=new Promise(function(res){ HY.allResolve=res; }); }
+    return HY.allPromise;
+  }
+};
+
+function agtBootLegacy(onFirst,onErr){
+  HY.totalParts=0; HY.partsLoaded=0;
+  loadData(function(r){ loadMsg('\u6b63\u5728\u4e0b\u8f7d\u5f00\u5c40\u5e93\u2026', r*100); })
+    .then(function(d){ onFirst({meta:d.meta, root:d.agt, manifest:null}); })
+    .catch(onErr);
+}
+function agtBoot(onFirst,onErr){
+  if(!('DecompressionStream' in window)) return agtBootLegacy(onFirst,onErr);
+  loadManifest().then(function(man){
+    AGT_VER=man.ver||'';
+    HY.totalParts=man.count; HY.partsLoaded=0;
+    HY.allPromise=new Promise(function(res){ HY.allResolve=res; });
+    return loadPart(0).then(function(part0){
+      hyInit(part0); HY.partsLoaded=1;
+      onFirst({meta:man.meta, root:HY.root, manifest:man});
+    });
+  }).catch(function(e){
+    if(window.console) console.warn('\u5206\u6bb5\u52a0\u8f7d\u4e0d\u53ef\u7528\uff0c\u56de\u9000\u6574\u5305\uff1a',e);
+    agtBootLegacy(onFirst,onErr);
+  });
+}
 </script>
 
 <script>
 document.addEventListener("DOMContentLoaded", function(){
-  loadData(function(ratio){loadMsg("\u6b63\u5728\u4e0b\u8f7d\u5f00\u5c40\u5e93\u2026", ratio*100)})
-  .then(function(d){
+  agtBoot(function(first){
     loadMsg("\u6b63\u5728\u89e3\u6790\u6570\u636e\u2026", 100);
-    window.AGT_META=d.meta; window.AGT=d.agt;
+    window.AGT_META=first.meta; window.AGT=first.root;
     try{
 
 (function(){
@@ -552,6 +674,18 @@ function playIndex(i){
   var e=expandDeputy(kid,s.tf.slice());
   stack.push({node:e.node,tf:e.tf,moves:s.moves.concat([mv])});
   render();
+  // 若该节点尚有未加载的下层分支（分段加载中），等后台补齐后再重绘
+  if(e.node[3]>1 && e.node[4].length===0 && window.AGT_HYDRO && !window.AGT_HYDRO.allLoaded()){
+    agtProg('\u6b63\u5728\u52a0\u8f7d\u540e\u7eed\u5206\u652f\u2026');
+    window.AGT_HYDRO.loadAll().then(function(){
+      // deputy 引用的目标节点在首屏时可能尚未加载，补齐后重新展开一次
+      if(kid[5]!==-1 && kid[5]!==undefined){
+        var e2=expandDeputy(kid,s.tf.slice());
+        var top=st(); top.node=e2.node; top.tf=e2.tf;
+      }
+      render();
+    });
+  }
 }
 function back(){if(stack.length>1){stack.pop();render()}}
 function home(){stack=[INIT];render()}
@@ -599,14 +733,15 @@ if(m){
   });
 }
 applyLang();
+    window.AGT_APP={rerender:render};
     hideLoading();
   })();
-
+    if(first.manifest) agtLoadRest(first.manifest);
     }catch(err){
       showLoadError("页面初始化出错："+(err&&err.message?err.message:err));
       if(window.console)console.error(err);
     }
-  }).catch(function(e){ showLoadError("数据加载失败："+(e&&e.message?e.message:e)); });
+  }, function(e){ showLoadError("数据加载失败："+(e&&e.message?e.message:e)); });
 });
 </script>
 
